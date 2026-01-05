@@ -1,0 +1,32 @@
+services:
+  db:
+    container_name: room-booking-system
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: room_booking
+      MYSQL_USER: root
+      MYSQL_PASSWORD: 20610309
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/my.cnf:/etc/mysql/conf.d/my.cnf
+    networks:
+      - booking-network
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+# ADD THESE TWO SECTIONS (this is what was missing!)
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  booking-network:
+    driver: bridge
