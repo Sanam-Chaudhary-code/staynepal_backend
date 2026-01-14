@@ -13,7 +13,9 @@ import lombok.NoArgsConstructor;
 public class AuthResponse {
 
     private Long id;
-    private String token;
+    private String accessToken;
+    private String tokenType;
+    private Long expiresIn;
     private UserResponse user;
     private String message;
 }

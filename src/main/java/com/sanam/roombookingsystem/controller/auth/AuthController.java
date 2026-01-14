@@ -1,7 +1,8 @@
 package com.sanam.roombookingsystem.controller.auth;
 
-import com.nimbusds.openid.connect.sdk.LogoutRequest;
 import com.sanam.roombookingsystem.dto.auth.*;
+import com.sanam.roombookingsystem.dto.user.UserResponse;
+import com.sanam.roombookingsystem.entity.User;
 import com.sanam.roombookingsystem.service.authservice.AuthServiceImpl;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -61,5 +62,11 @@ public class AuthController {
         authService.resetPassword(request);
         return ResponseEntity.ok(
                 Map.of("message", "Password reset successfully! Please log in."));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<UserResponse> me() {
+        User user = authService.getCurrentAuthenticatedUser();
+        return ResponseEntity.ok(UserResponse.from(user));
     }
 }

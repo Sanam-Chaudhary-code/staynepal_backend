@@ -1,5 +1,6 @@
 package com.sanam.roombookingsystem.service.authservice;
 
+import com.sanam.roombookingsystem.config.JwtConfig;
 import com.sanam.roombookingsystem.dto.auth.*;
 import com.sanam.roombookingsystem.dto.user.UserResponse;
 import com.sanam.roombookingsystem.entity.User;
@@ -27,6 +28,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
+    private final JwtConfig jwtConfig;
 
     @Override
     @Transactional
@@ -73,7 +75,9 @@ public class AuthServiceImpl implements AuthService {
 
         return AuthResponse.builder()
                 .id(savedUser.getId())
-                .token(jwtService.generateToken(savedUser))
+                .accessToken(jwtService.generateToken(savedUser))
+                .tokenType("Bearer")
+                .expiresIn(jwtConfig.getExpiration() / 1000)
                 .user(UserResponse.from(savedUser))
                 .message(message)
                 .build();
@@ -101,8 +105,11 @@ public class AuthServiceImpl implements AuthService {
 
         return AuthResponse.builder()
                 .id(user.getId())
-                .token(jwtService.generateToken(user))
+                .accessToken(jwtService.generateToken(user))
+                .tokenType("Bearer")
+                .expiresIn(jwtConfig.getExpiration() / 1000)
                 .user(UserResponse.from(user))
+                .message("Login successful!")
                 .build();
     }
 
