@@ -32,6 +32,13 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(
+            @Valid @RequestBody RefreshTokenRequest request
+    ) {
+        return ResponseEntity.ok(authService.refresh(request.getRefreshToken()));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout() {
         authService.logout();
@@ -69,4 +76,5 @@ public class AuthController {
         User user = authService.getCurrentAuthenticatedUser();
         return ResponseEntity.ok(UserResponse.from(user));
     }
+
 }

@@ -7,6 +7,7 @@ import com.sanam.roombookingsystem.entity.User;
 import com.sanam.roombookingsystem.repository.UserRepository;
 import com.sanam.roombookingsystem.security.JwtService;
 import com.sanam.roombookingsystem.service.emailservice.EmailService;
+import io.jsonwebtoken.Claims;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -114,6 +115,36 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
+    public AuthResponse refresh(String refreshToken) {
+
+        Claims claims = jwtService.extractAllClaims(refreshToken);
+
+        if (!"REFRESH".equals(claims.get("type", String.class))) {
+            throw new RuntimeException("Invalid refresh token");
+        }
+
+        String userId = claims.getSubject();
+
+        User user = userRepository.findById(Long.valueOf(userId))
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!user.getIsActive()) {
+            throw new RuntimeException("User is inactive");
+        }
+
+        return AuthResponse.builder()
+                .id(user.getId())
+                .accessToken(jwtService.generateAccessToken(user))
+                .tokenType("Bearer")
+                .expiresIn(jwtConfig.getAccessTokenExpiration() / 1000)
+                .user(UserResponse.from(user))
+                .message("Token refreshed successfully")
+                .build();
+    }
+
+
+    @Override
     public void logout() {
         SecurityContextHolder.clearContext();
     }
@@ -145,7 +176,7 @@ public class AuthServiceImpl implements AuthService {
             userRepository.save(user);
 
             // TODO: Uncomment when email service is ready
-             emailService.sendPasswordResetEmail(user.getEmail(), token);
+            emailService.sendPasswordResetEmail(user.getEmail(), token);
         });
     }
 
