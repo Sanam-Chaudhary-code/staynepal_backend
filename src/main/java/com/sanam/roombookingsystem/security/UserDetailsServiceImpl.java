@@ -32,7 +32,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
         // Return Spring's UserDetails implementation
         return new org.springframework.security.core.userdetails.User(
-                user.getEmail(),
+                user.getId().toString(),
                 user.getPassword(),
                 user.getIsActive(),           // enabled
                 true,                          // accountNonExpired

@@ -8,6 +8,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConfigurationProperties(prefix = "jwt")
 public class JwtConfig {
-    private String secret;      // Must be Base64 encoded, 44+ chars
-    private long expiration = 86400000L; // 24 hours default
+    private String secret;
+    private String issuer;
+    private String audience;
+    private long accessTokenExpiration = 86_400_000; // 24 hours default
+    private long refreshTokenExpiration = 604_800_000;  // 7 days in ms
 }

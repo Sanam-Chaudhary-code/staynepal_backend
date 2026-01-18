@@ -75,9 +75,9 @@ public class AuthServiceImpl implements AuthService {
 
         return AuthResponse.builder()
                 .id(savedUser.getId())
-                .accessToken(jwtService.generateToken(savedUser))
+                .accessToken(jwtService.generateAccessToken(savedUser))
                 .tokenType("Bearer")
-                .expiresIn(jwtConfig.getExpiration() / 1000)
+                .expiresIn(jwtConfig.getAccessTokenExpiration() / 1000)
                 .user(UserResponse.from(savedUser))
                 .message(message)
                 .build();
@@ -105,9 +105,9 @@ public class AuthServiceImpl implements AuthService {
 
         return AuthResponse.builder()
                 .id(user.getId())
-                .accessToken(jwtService.generateToken(user))
+                .accessToken(jwtService.generateAccessToken(user))
                 .tokenType("Bearer")
-                .expiresIn(jwtConfig.getExpiration() / 1000)
+                .expiresIn(jwtConfig.getAccessTokenExpiration() / 1000)
                 .user(UserResponse.from(user))
                 .message("Login successful!")
                 .build();
@@ -139,7 +139,7 @@ public class AuthServiceImpl implements AuthService {
     public void requestPasswordReset(PasswordResetRequest request) {
 
         userRepository.findByEmail(request.getEmail()).ifPresent(user -> {
-            String token = jwtService.generateToken(user);
+            String token = jwtService.generateAccessToken(user);
             user.setResetToken(token);
             user.setTokenExpiry(LocalDateTime.now().plusHours(1));
             userRepository.save(user);
