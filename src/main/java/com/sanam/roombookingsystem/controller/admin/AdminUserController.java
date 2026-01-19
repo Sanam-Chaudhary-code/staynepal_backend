@@ -1,5 +1,6 @@
 package com.sanam.roombookingsystem.controller.admin;
 
+import com.sanam.roombookingsystem.dto.admin.AdminPendingOwnerResponse;
 import com.sanam.roombookingsystem.dto.admin.AdminUserDetailsResponse;
 import com.sanam.roombookingsystem.service.adminservice.AdminService;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,28 @@ import java.util.Map;
 public class AdminUserController {
 
     private final AdminService adminService;
+
+    @GetMapping("/all")
+    public ResponseEntity<List<AdminPendingOwnerResponse>> getAllUsers() {
+        return ResponseEntity.ok(adminService.getAllUsers());
+    }
+
+    @GetMapping("/pending-owners")
+    public ResponseEntity<List<AdminPendingOwnerResponse>> getPendingOwnerRequests() {
+        return ResponseEntity.ok(adminService.getPendingOwnerRequests());
+    }
+
+    @PostMapping("/{userId}/approve-owner")
+    public ResponseEntity<String> approveOwner(@PathVariable Long userId) {
+        adminService.approveOwnerRequest(userId);
+        return ResponseEntity.ok("Owner request approved successfully");
+    }
+
+    @PostMapping("/{userId}/reject")
+    public ResponseEntity<String> rejectOwner(@PathVariable Long userId) {
+        adminService.rejectOwnerRequest(userId);
+        return ResponseEntity.ok("Owner Request Rejected");
+    }
 
     @GetMapping("/search")
     public ResponseEntity<List<AdminUserDetailsResponse>> searchUsers(@RequestParam String q) {

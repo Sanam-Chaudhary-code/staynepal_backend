@@ -70,6 +70,9 @@ public class Room {
     @Column(nullable = false)
     private Integer maxGuests = 1;
 
+    @Column(nullable = false)
+    private String rejectionReason;
+
     @Column
     private LocalDate availableFrom;
 

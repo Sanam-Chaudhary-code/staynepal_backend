@@ -88,7 +88,7 @@ public interface AdminService {
     /**
      * Rejects a room listing (with reason logged elsewhere if needed).
      */
-    void rejectRoom(Long roomId);
+    void rejectRoom(Long roomId, String reason);
 
     /**
      * Permanently deletes a room (soft or hard delete based on implementation).

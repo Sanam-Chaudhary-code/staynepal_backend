@@ -149,11 +149,14 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     @Transactional
-    public void rejectRoom(Long roomId) {
+    public void rejectRoom(Long roomId, String reason) {
         Room room = getRoom(roomId);
         room.setListingStatus(Room.ListingStatus.REJECTED);
         roomRepository.save(room);
-        logAdminAction(getCurrentAdmin(), "ROOM_REJECTED", "Room", roomId, "Room listing rejected");
+
+        // Log with reason for audit trail
+        logAdminAction(getCurrentAdmin(), "ROOM_REJECTED", "Room", roomId,
+                "Room listing rejected. Reason: " + reason);
     }
 
     @Override
