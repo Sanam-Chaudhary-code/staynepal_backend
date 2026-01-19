@@ -72,4 +72,7 @@ public interface RoomRepository
     List<Room> searchRooms(@Param("q") String q);
 
     List<Room> findByOwner(User owner);
+
+    long countByListingStatus(Room.ListingStatus status);
+    long countByIsReportedTrue();
 }

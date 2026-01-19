@@ -9,6 +9,7 @@ import com.sanam.roombookingsystem.repository.BookingRepository;
 import com.sanam.roombookingsystem.repository.RoomRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional
+@Slf4j
 public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
@@ -257,11 +259,14 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BigDecimal getPlatformRevenue() {
-        return bookingRepository.findAll()
-                .stream()
-                .filter(b -> b.getPaymentStatus() == Booking.PaymentStatus.PAID)
-                .map(Booking::getPlatformFee)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        try {
+            BigDecimal total = bookingRepository.sumPlatformFeeForPaidBookings();
+            return total != null ? total : BigDecimal.ZERO;
+        } catch (Exception e) {
+            log.error("Failed to calculate platform revenue", e);
+            return BigDecimal.ZERO;
+        }
     }
 }

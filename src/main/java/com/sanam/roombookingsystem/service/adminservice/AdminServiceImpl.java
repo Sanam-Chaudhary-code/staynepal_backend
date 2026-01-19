@@ -9,6 +9,7 @@ import com.sanam.roombookingsystem.service.authservice.AuthService;
 import com.sanam.roombookingsystem.service.bookingservice.BookingService;
 import com.sanam.roombookingsystem.service.paymentservice.KhaltiService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AdminServiceImpl implements AdminService {
 
     // ==========================
@@ -45,12 +47,17 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminPendingOwnerResponse> getAllUsers() {
-        return userRepository.findAll().stream().map(AdminPendingOwnerResponse::from).toList();
+        return userRepository.findAll()
+                .stream().map(AdminPendingOwnerResponse::from).toList();
     }
 
     @Override
     public List<AdminPendingOwnerResponse> getPendingOwnerRequests() {
-        return userRepository.findByRoleChangeRequestedTrue().stream().filter(user -> Boolean.TRUE.equals(user.getRoleChangeRequested())).filter(user -> user.getRequestedRole() == User.Role.OWNER).map(AdminPendingOwnerResponse::from).toList();
+        return userRepository.findByRoleChangeRequestedTrue()
+                .stream()
+                .filter(user -> Boolean.TRUE.equals(user.getRoleChangeRequested()))
+                .filter(user -> user.getRequestedRole() == User.Role.OWNER)
+                .map(AdminPendingOwnerResponse::from).toList();
     }
 
     @Override
@@ -126,7 +133,8 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminRoomResponse> getReportedRooms() {
-        return roomRepository.findByIsReportedTrue().stream().map(adminRoomMapper::toAdminResponse).toList();
+        return roomRepository.findByIsReportedTrue()
+                .stream().map(adminRoomMapper::toAdminResponse).toList();
     }
 
     @Override
@@ -189,12 +197,14 @@ public class AdminServiceImpl implements AdminService {
     @Override
     public List<BookingResponse> searchBookings(LocalDate fromDate, LocalDate toDate, Booking.BookingStatus status, Long userId, Long roomId) {
         List<Booking> bookings = bookingRepository.searchBookings(fromDate, toDate, status, userId, roomId);
-        return bookings.stream().map(booking -> BookingResponse.from(booking, booking.getRoomId())).collect(Collectors.toList());
+        return bookings.stream()
+                .map(booking -> BookingResponse.from(booking, booking.getRoomId())).collect(Collectors.toList());
     }
 
     @Override
     public AdminBookingDetailsResponse getBookingTimeline(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId).orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new RuntimeException("Booking not found"));
 
         List<Payment> payments = paymentRepository.findByBookingId(bookingId);
         List<AuditLog> logs = auditLogRepository.findByTargetEntityAndTargetId("Booking", bookingId);
@@ -205,7 +215,8 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public void forceCancelBooking(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId).orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new RuntimeException("Booking not found"));
 
         booking.setStatus(Booking.BookingStatus.CANCELLED);
         bookingRepository.save(booking);
@@ -219,13 +230,16 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminPaymentResponse> getAllPayments(String status, LocalDate fromDate, LocalDate toDate, String type) {
-        return paymentRepository.findAllPayments(status, fromDate, toDate, type).stream().map(AdminPaymentResponse::from).collect(Collectors.toList());
+        return paymentRepository.findAllPayments(status, fromDate, toDate, type)
+                .stream()
+                .map(AdminPaymentResponse::from).collect(Collectors.toList());
     }
 
     @Override
     @Transactional
     public void manualRefund(Long paymentId) {
-        Payment payment = paymentRepository.findById(paymentId).orElseThrow(() -> new RuntimeException("Payment not found"));
+        Payment payment = paymentRepository.findById(paymentId).
+                orElseThrow(() -> new RuntimeException("Payment not found"));
 
         boolean success = khaltiService.initiateRefund(payment.getGatewayTransactionId(), payment.getAmount().multiply(BigDecimal.valueOf(100)).longValueExact(), payment.getUser().getPhone());
 
@@ -244,13 +258,15 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminReportResponse> getPendingReports() {
-        return reportRepository.findPendingReports().stream().map(AdminReportResponse::from).collect(Collectors.toList());
+        return reportRepository.findPendingReports()
+                .stream().map(AdminReportResponse::from).collect(Collectors.toList());
     }
 
     @Override
     @Transactional
     public void resolveReport(Long reportId, String resolutionNote, String status) {
-        Report report = reportRepository.findById(reportId).orElseThrow(() -> new RuntimeException("Report not found"));
+        Report report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new RuntimeException("Report not found"));
 
         report.setStatus(status);
         report.setResolutionNote(resolutionNote);
@@ -267,14 +283,22 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminAuditLogResponse> getAuditLogs() {
-        return auditLogRepository.findAllOrderedByTimestampDesc().stream().map(AdminAuditLogResponse::from).collect(Collectors.toList());
+        return auditLogRepository.findAllOrderedByTimestampDesc()
+                .stream()
+                .map(AdminAuditLogResponse::from).collect(Collectors.toList());
     }
 
     /**
      * Logs every admin action for security and audit trail.
      */
     private void logAdminAction(User admin, String actionType, String targetEntity, Long targetId, String details) {
-        AuditLog log = AuditLog.builder().admin(admin).actionType(actionType).targetEntity(targetEntity).targetId(targetId).details(details).timestamp(LocalDateTime.now()).build();
+        AuditLog log = AuditLog.builder()
+                .admin(admin)
+                .actionType(actionType)
+                .targetEntity(targetEntity)
+                .targetId(targetId)
+                .details(details)
+                .timestamp(LocalDateTime.now()).build();
         auditLogRepository.save(log);
     }
 
@@ -284,26 +308,64 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public AdminStatsResponse getDashboardStats() {
-        long totalUsers = userRepository.count();
-        long totalOwners = userRepository.findAll().stream().filter(u -> u.getRole() == User.Role.OWNER).count();
-        long totalClients = totalUsers - totalOwners;
+        log.info("AdminService: Starting getDashboardStats()");
 
-        long pendingOwnerRequests = getPendingOwnerRequests().size();
-        long totalRooms = roomRepository.count();
-        long approvedRooms = roomRepository.findAllByListingStatus(Room.ListingStatus.APPROVED).size();
-        long pendingRooms = roomRepository.findAllByListingStatus(Room.ListingStatus.PENDING).size();
-        long reportedRooms = roomRepository.findByIsReportedTrue().size();
+        try {
+            long totalUsers = userRepository.count();
+            log.info("Total users: {}", totalUsers);
 
-        BigDecimal normalListingRevenue = paymentRepository.getNormalListingRevenue();
-        BigDecimal premiumListingRevenue = paymentRepository.getPremiumListingRevenue();
-        BigDecimal locationUnlockRevenue = paymentRepository.getLocationUnlockRevenue();
-        BigDecimal bookingPlatformRevenue = bookingService.getPlatformRevenue();
-        BigDecimal totalRefundedAmount = paymentRepository.getTotalRefundedAmount();
+            long totalOwners = userRepository.countByRole(User.Role.OWNER);
+            log.info("Total owners: {}", totalOwners);
 
-        long totalBookings = bookingService.countTotalBookings();
-        long totalCancelledBookings = bookingRepository.countByStatus(Booking.BookingStatus.CANCELLED);
+            long totalClients = totalUsers - totalOwners;
 
-        return AdminStatsResponse.builder().totalUsers(totalUsers).totalClients(totalClients).totalOwners(totalOwners).pendingOwnerRequests(pendingOwnerRequests).totalRooms(totalRooms).approvedRooms(approvedRooms).pendingRooms(pendingRooms).reportedRooms(reportedRooms).normalListingRevenue(normalListingRevenue).premiumListingRevenue(premiumListingRevenue).locationUnlockRevenue(locationUnlockRevenue).bookingPlatformRevenue(bookingPlatformRevenue).totalBookings(totalBookings).totalCancelledBookings(totalCancelledBookings).totalRefundedAmount(totalRefundedAmount).build();
+            long pendingOwnerRequests = userRepository.countByRoleChangeRequestedTrueAndRequestedRole(User.Role.OWNER);
+            log.info("Pending owner requests: {}", pendingOwnerRequests);
+
+            long totalRooms = roomRepository.count();
+            long approvedRooms = roomRepository.countByListingStatus(Room.ListingStatus.APPROVED);
+            long pendingRooms = roomRepository.countByListingStatus(Room.ListingStatus.PENDING);
+            long reportedRooms = roomRepository.countByIsReportedTrue();
+
+            BigDecimal normalListingRevenue = paymentRepository.getNormalListingRevenue();
+            BigDecimal premiumListingRevenue = paymentRepository.getPremiumListingRevenue();
+            BigDecimal locationUnlockRevenue = paymentRepository.getLocationUnlockRevenue();
+            BigDecimal bookingPlatformRevenue = bookingService.getPlatformRevenue();
+            BigDecimal totalRefundedAmount = paymentRepository.getTotalRefundedAmount();
+
+            // Null-safe (default to ZERO if null)
+            normalListingRevenue = normalListingRevenue != null ? normalListingRevenue : BigDecimal.ZERO;
+            premiumListingRevenue = premiumListingRevenue != null ? premiumListingRevenue : BigDecimal.ZERO;
+            locationUnlockRevenue = locationUnlockRevenue != null ? locationUnlockRevenue : BigDecimal.ZERO;
+            bookingPlatformRevenue = bookingPlatformRevenue != null ? bookingPlatformRevenue : BigDecimal.ZERO;
+            totalRefundedAmount = totalRefundedAmount != null ? totalRefundedAmount : BigDecimal.ZERO;
+
+            long totalBookings = bookingService.countTotalBookings();
+            long totalCancelledBookings = bookingRepository.countByStatus(Booking.BookingStatus.CANCELLED);
+
+            log.info("Stats calculated successfully");
+
+            return AdminStatsResponse.builder()
+                    .totalUsers(totalUsers)
+                    .totalClients(totalClients)
+                    .totalOwners(totalOwners)
+                    .pendingOwnerRequests(pendingOwnerRequests)
+                    .totalRooms(totalRooms)
+                    .approvedRooms(approvedRooms)
+                    .pendingRooms(pendingRooms)
+                    .reportedRooms(reportedRooms)
+                    .normalListingRevenue(normalListingRevenue)
+                    .premiumListingRevenue(premiumListingRevenue)
+                    .locationUnlockRevenue(locationUnlockRevenue)
+                    .bookingPlatformRevenue(bookingPlatformRevenue)
+                    .totalBookings(totalBookings)
+                    .totalCancelledBookings(totalCancelledBookings)
+                    .totalRefundedAmount(totalRefundedAmount)
+                    .build();
+        } catch (Exception e) {
+            log.error("Failed to compute dashboard stats", e);
+            throw new RuntimeException("Error calculating dashboard stats: " + e.getMessage(), e);
+        }
     }
 
     // =====================================================================
@@ -311,11 +373,13 @@ public class AdminServiceImpl implements AdminService {
     // =====================================================================
 
     private User getUser(Long id) {
-        return userRepository.findById(id).orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+        return userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
     }
 
     private Room getRoom(Long id) {
-        return roomRepository.findById(id).orElseThrow(() -> new RuntimeException("Room not found with id: " + id));
+        return roomRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Room not found with id: " + id));
     }
 
 

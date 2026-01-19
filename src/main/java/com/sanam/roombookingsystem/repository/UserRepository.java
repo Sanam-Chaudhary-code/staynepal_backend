@@ -31,4 +31,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             "LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
             "u.phone LIKE CONCAT('%', :q, '%')")
     List<User> searchUsers(@Param("q") String q);
+
+    long countByRole(User.Role role);
+    long countByRoleChangeRequestedTrueAndRequestedRole(User.Role requestedRole);
 }

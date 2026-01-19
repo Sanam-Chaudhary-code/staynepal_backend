@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -45,4 +46,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("status") Booking.BookingStatus status,
             @Param("userId") Long userId,
             @Param("roomId") Long roomId);
+
+    @Query("SELECT COALESCE(SUM(b.platformFee), 0) " +
+            "FROM Booking b " +
+            "WHERE b.paymentStatus = com.sanam.roombookingsystem.entity.Booking.PaymentStatus.PAID")
+    BigDecimal sumPlatformFeeForPaidBookings();
 }
