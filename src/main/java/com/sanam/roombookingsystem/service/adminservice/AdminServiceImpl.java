@@ -10,6 +10,8 @@ import com.sanam.roombookingsystem.service.bookingservice.BookingService;
 import com.sanam.roombookingsystem.service.paymentservice.KhaltiService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -196,6 +198,11 @@ public class AdminServiceImpl implements AdminService {
     // =====================================================================
     // 3. BOOKING MANAGEMENT
     // =====================================================================
+
+    @Override
+    public Page<Booking> getAllBookings(Pageable pageable) {
+        return bookingRepository.findAll(pageable);
+    }
 
     @Override
     public List<BookingResponse> searchBookings(LocalDate fromDate, LocalDate toDate, Booking.BookingStatus status, Long userId, Long roomId) {

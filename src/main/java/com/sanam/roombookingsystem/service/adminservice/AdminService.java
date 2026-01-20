@@ -3,6 +3,8 @@ package com.sanam.roombookingsystem.service.adminservice;
 import com.sanam.roombookingsystem.dto.admin.*;
 import com.sanam.roombookingsystem.dto.booking.BookingResponse;
 import com.sanam.roombookingsystem.entity.Booking;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -114,6 +116,8 @@ public interface AdminService {
     // =====================================================================
     // 3. BOOKING MANAGEMENT
     // =====================================================================
+
+    Page<Booking> getAllBookings(Pageable pageable);
 
     /**
      * Searches and filters bookings by date range, status, client, owner, or room.
