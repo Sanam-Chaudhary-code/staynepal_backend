@@ -32,8 +32,9 @@ public class Report {
     @Column(name = "reason", nullable = false, columnDefinition = "TEXT")
     private String reason;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private String status = "PENDING";  // PENDING, RESOLVED, DISMISSED
+    private ReportStatus status = ReportStatus.PENDING;  // PENDING, RESOLVED, DISMISSED
 
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
@@ -47,4 +48,8 @@ public class Report {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    public enum ReportStatus {
+        PENDING, RESOLVED, DISMISSED
+    }
 }

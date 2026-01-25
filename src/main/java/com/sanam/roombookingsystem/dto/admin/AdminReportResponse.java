@@ -13,7 +13,7 @@ public class AdminReportResponse {
     private String entityType;
     private Long entityId;
     private String reason;
-    private String status;
+    private Report.ReportStatus status;
     private LocalDateTime createdAt;
     private String reportedByName;
 

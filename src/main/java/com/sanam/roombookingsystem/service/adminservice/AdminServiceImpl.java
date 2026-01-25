@@ -278,7 +278,7 @@ public class AdminServiceImpl implements AdminService {
         Report report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new RuntimeException("Report not found"));
 
-        report.setStatus(status);
+        report.setStatus(Report.ReportStatus.PENDING);
         report.setResolutionNote(resolutionNote);
         report.setResolvedAt(LocalDateTime.now());
         report.setResolvedBy(getCurrentAdmin());
