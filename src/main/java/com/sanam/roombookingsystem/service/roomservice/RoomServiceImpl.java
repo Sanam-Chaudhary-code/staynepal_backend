@@ -58,6 +58,7 @@ public class RoomServiceImpl implements RoomService {
         room.setListingType(request.getListingType() != null ? request.getListingType() : Room.ListingType.NORMAL);
         room.setListingStatus(Room.ListingStatus.PENDING);
         room.setAdminVerified(false);
+        room.setRejectionReason(null);
         room.setCreatedAt(LocalDateTime.now());
         room.setUpdatedAt(LocalDateTime.now());
 

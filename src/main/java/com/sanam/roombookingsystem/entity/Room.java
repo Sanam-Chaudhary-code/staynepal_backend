@@ -70,7 +70,7 @@ public class Room {
     @Column(nullable = false)
     private Integer maxGuests = 1;
 
-    @Column(nullable = false)
+    @Column(name = "rejection_reason", nullable = true, length = 500)
     private String rejectionReason;
 
     @Column
