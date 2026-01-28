@@ -11,15 +11,11 @@ public class ValidateImages {
             throw new IllegalArgumentException("At least one image is required");
         }
 
-        long validImageCount = images.stream()
-                .filter(image -> !image.isEmpty())
-                .count();
-
-        if (validImageCount < 1) {
-            throw new IllegalArgumentException("At least one non-empty image is required");
+        long validCount = images.stream().filter(img -> !img.isEmpty()).count();
+        if (validCount < 1) {
+            throw new IllegalArgumentException("At least one valid image is required");
         }
-
-        if (validImageCount > 4) {
+        if (validCount > 4) {
             throw new IllegalArgumentException("Maximum 4 images allowed");
         }
 
@@ -27,11 +23,11 @@ public class ValidateImages {
             if (image.isEmpty()) continue;
 
             String contentType = image.getContentType();
-            if (contentType == null || !(contentType.equals("image/jpeg") || contentType.equals("image/jpg"))) {
-                throw new IllegalArgumentException("Only .jpeg or .jpg images are allowed. Found: " + contentType);
+            if (contentType == null || !contentType.startsWith("image/jpeg")) {
+                throw new IllegalArgumentException("Only JPEG/JPG images allowed");
             }
 
-            if (image.getSize() > 5 * 1024 * 1024) { // 5MB
+            if (image.getSize() > 5 * 1024 * 1024) {
                 throw new IllegalArgumentException("Each image must be ≤ 5MB");
             }
         }

@@ -18,6 +18,7 @@ import com.sanam.roombookingsystem.service.userservice.UserServiceImpl;
 import com.sanam.roombookingsystem.specification.RoomSpecification;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -34,6 +37,7 @@ import static com.sanam.roombookingsystem.uploader.FileAndImageUploader.uploadAn
 @Service
 @RequiredArgsConstructor
 @Transactional
+@Log4j2
 public class RoomServiceImpl implements RoomService {
 
     private final RoomRepository roomRepository;
@@ -47,33 +51,99 @@ public class RoomServiceImpl implements RoomService {
 
     @Override
     @Transactional
-    public RoomResponse createRoom(RoomRequest request, List<MultipartFile> images, User owner) throws IOException {
-        if (owner == null) throw new IllegalArgumentException("Owner not authenticated");
-        if (owner.getRole() != User.Role.OWNER) throw new AccessDeniedException("Only OWNER can list rooms");
+    public RoomResponse createRoom(RoomRequest request, List<MultipartFile> images, User authenticatedUser) throws IOException {
+        log.info("Starting createRoom - request title: {}, images count: {}",
+                request.getTitle(), images != null ? images.size() : 0);
 
-        User dbOwner = userService.getUserByEmail(owner.getEmail());
+        try {
+            if (authenticatedUser == null) {
+                throw new IllegalArgumentException("Owner not authenticated");
+            }
+            if (authenticatedUser.getRole() != User.Role.OWNER) {
+                throw new AccessDeniedException("Only OWNER can list rooms");
+            }
 
-        Room room = roomMapper.toEntity(request);
-        room.setOwner(dbOwner);
-        room.setListingType(request.getListingType() != null ? request.getListingType() : Room.ListingType.NORMAL);
-        room.setListingStatus(Room.ListingStatus.PENDING);
-        room.setAdminVerified(false);
-        room.setRejectionReason(null);
-        room.setCreatedAt(LocalDateTime.now());
-        room.setUpdatedAt(LocalDateTime.now());
+            User dbOwner = userService.getUserByEmail(authenticatedUser.getEmail());
+            if (dbOwner == null) {
+                throw new EntityNotFoundException("Owner not found in database");
+            }
 
-        Room savedRoom = roomRepository.save(room);
+            Room room = roomMapper.toEntity(request);
+            room.setOwner(dbOwner); // CRITICAL
+            room.setListingType(request.getListingType() != null ? request.getListingType() : Room.ListingType.NORMAL);
+            room.setListingStatus(Room.ListingStatus.PENDING);
+            room.setAdminVerified(false);
+            room.setRejectionReason(null);
+            room.setCreatedAt(LocalDateTime.now());
+            room.setUpdatedAt(LocalDateTime.now());
 
-        if (images != null && !images.isEmpty()) {
-            uploadAndAttachImages(
-                    savedRoom,
-                    images,
-                    cloudinaryService,
-                    imageUploadRepository
-            );
+            log.debug("Saving room entity: {}", room);
+
+            Room savedRoom = roomRepository.save(room);
+            log.info("Room saved - ID: {}", savedRoom.getId());
+
+            if (images != null && !images.isEmpty()) {
+                log.info("Uploading {} images...", images.size());
+                uploadAndAttachImages(savedRoom, images, cloudinaryService, imageUploadRepository);
+                log.info("Images uploaded successfully");
+            }
+
+            RoomResponse response = roomMapper.toResponse(savedRoom);
+            log.info("Returning response for room ID: {}", savedRoom.getId());
+            return response;
+        } catch (Exception e) {
+            log.error("Critical error during room creation", e);
+            throw e; // Ensure stack trace is logged
+        }
+    }
+
+    /**
+     * Additional business validation beyond Jakarta @Valid
+     */
+    private void validateBusinessRules(Room room) {
+        if (room.getTitle() == null || room.getTitle().trim().isEmpty()) {
+            throw new IllegalArgumentException("Room title is required");
         }
 
-        return roomMapper.toResponse(savedRoom);
+        if (room.getPricePerMonth() == null || room.getPricePerMonth().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Monthly price must be positive");
+        }
+
+        if (room.getMaxGuests() == null || room.getMaxGuests() < 1) {
+            throw new IllegalArgumentException("Max guests must be at least 1");
+        }
+
+        if (room.getRoomType() == null) {
+            throw new IllegalArgumentException("Room type is required");
+        }
+
+        if (room.getProvince() == null || room.getProvince().trim().isEmpty()) {
+            throw new IllegalArgumentException("Province is required");
+        }
+
+        if (room.getDistrict() == null || room.getDistrict().trim().isEmpty()) {
+            throw new IllegalArgumentException("District is required");
+        }
+
+        if (room.getCity() == null || room.getCity().trim().isEmpty()) {
+            throw new IllegalArgumentException("City is required");
+        }
+
+        if (room.getTole() == null || room.getTole().trim().isEmpty()) {
+            throw new IllegalArgumentException("Tole/Area is required");
+        }
+
+        if (room.getContactPhone() == null || room.getContactPhone().trim().isEmpty()) {
+            throw new IllegalArgumentException("Contact phone is required");
+        }
+
+        if (room.getAvailableFrom() == null) {
+            throw new IllegalArgumentException("Available from date is required");
+        }
+
+        if (room.getAvailableFrom().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Available from date cannot be in the past");
+        }
     }
 
     @Override

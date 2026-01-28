@@ -6,6 +6,7 @@ import com.sanam.roombookingsystem.service.authservice.AuthService; // ← ADD T
 import com.sanam.roombookingsystem.service.roomservice.RoomService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,6 +22,7 @@ import static com.sanam.roombookingsystem.util.ValidateImages.validateImages;
 @RequestMapping("/api/owner/rooms")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('OWNER')")
+@Log4j2
 public class OwnerRoomController {
 
     private final RoomService roomService;
@@ -31,9 +33,21 @@ public class OwnerRoomController {
             @Valid @RequestPart("data") RoomRequest request,
             @RequestPart("images") List<MultipartFile> images) throws IOException {
 
-        validateImages(images);
-        var owner = authService.getCurrentAuthenticatedUser();
-        return ResponseEntity.ok(roomService.createRoom(request, images, owner));
+        log.info("Received create room request - title: {}, images: {}",
+                request.getTitle(), images != null ? images.size() : 0);
+
+        try {
+            validateImages(images);
+            var owner = authService.getCurrentAuthenticatedUser();
+            log.info("Authenticated owner: {}", owner.getEmail());
+
+            RoomResponse response = roomService.createRoom(request, images, owner);
+            log.info("Room created successfully - ID: {}", response.getId());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to create room", e);
+            throw e;
+        }
     }
 
     @PutMapping(value = "/{roomId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
