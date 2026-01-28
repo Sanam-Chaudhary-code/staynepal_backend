@@ -239,7 +239,7 @@ public class AdminServiceImpl implements AdminService {
     // =====================================================================
 
     @Override
-    public List<AdminPaymentResponse> getAllPayments(String status, LocalDate fromDate, LocalDate toDate, String type) {
+    public List<AdminPaymentResponse> getAllPayments(Payment.PaymentStatus status, LocalDateTime fromDate, LocalDateTime toDate, Payment.PaymentType type) {
         return paymentRepository.findAllPayments(status, fromDate, toDate, type)
                 .stream()
                 .map(AdminPaymentResponse::from).collect(Collectors.toList());

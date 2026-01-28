@@ -33,4 +33,8 @@ public class LocationAccess {
 
     @Column(name = "payment_id")
     private Long paymentId;
+
+    private LocalDateTime createdAt;
+
+    private LocalDateTime refundDate;
 }

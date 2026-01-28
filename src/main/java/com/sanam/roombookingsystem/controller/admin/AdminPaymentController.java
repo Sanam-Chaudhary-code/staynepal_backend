@@ -1,6 +1,7 @@
 package com.sanam.roombookingsystem.controller.admin;
 
 import com.sanam.roombookingsystem.dto.admin.AdminPaymentResponse;
+import com.sanam.roombookingsystem.entity.Payment;
 import com.sanam.roombookingsystem.service.adminservice.AdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -8,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -20,10 +22,10 @@ public class AdminPaymentController {
 
     @GetMapping
     public ResponseEntity<List<AdminPaymentResponse>> getAllPayments(
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) LocalDate fromDate,
-            @RequestParam(required = false) LocalDate toDate,
-            @RequestParam(required = false) String type) {
+            @RequestParam(required = false) Payment.PaymentStatus status,
+            @RequestParam(required = false) LocalDateTime fromDate,
+            @RequestParam(required = false) LocalDateTime toDate,
+            @RequestParam(required = false) Payment.PaymentType type) {
 
         return ResponseEntity.ok(adminService.getAllPayments(status, fromDate, toDate, type));
     }

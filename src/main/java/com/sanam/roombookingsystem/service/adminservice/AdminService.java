@@ -3,10 +3,12 @@ package com.sanam.roombookingsystem.service.adminservice;
 import com.sanam.roombookingsystem.dto.admin.*;
 import com.sanam.roombookingsystem.dto.booking.BookingResponse;
 import com.sanam.roombookingsystem.entity.Booking;
+import com.sanam.roombookingsystem.entity.Payment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -147,11 +149,7 @@ public interface AdminService {
     /**
      * Retrieves all payments with optional filters (status, date, type).
      */
-    List<AdminPaymentResponse> getAllPayments(
-            String status,
-            LocalDate fromDate,
-            LocalDate toDate,
-            String type);
+    List<AdminPaymentResponse> getAllPayments(Payment.PaymentStatus status, LocalDateTime fromDate, LocalDateTime toDate, Payment.PaymentType type);
 
     /**
      * Initiates a manual refund via payment gateway (support/refund cases).
