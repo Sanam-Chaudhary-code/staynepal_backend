@@ -5,12 +5,15 @@ import com.sanam.roombookingsystem.entity.User;
 
 import java.math.BigDecimal;
 import java.nio.file.AccessDeniedException;
+import java.util.Map;
 
 public interface PaymentService {
 
     PaymentResponse initiateBookingPayment(Long bookingId, String returnUrl, User client) throws InterruptedException;
 
-    PaymentResponse initiateListingFeePayment(Long roomId, BigDecimal fee, String returnUrl, User owner) throws AccessDeniedException, InterruptedException;
+    // UPDATED: Changed from listing fee to room publish payment
+    PaymentResponse initiateRoomPublishPayment(Long roomId, BigDecimal fee, String returnUrl, String listingType, User owner)
+            throws AccessDeniedException, InterruptedException;
 
     PaymentResponse initiateLocationUnlockPayment(Long roomId, String returnUrl, User user) throws InterruptedException;
 
@@ -23,4 +26,7 @@ public interface PaymentService {
     void cancelPendingPayment(Long paymentId, User user);
 
     BigDecimal calculateRefundAmount(Long paymentId);
+
+    // NEW: Get room listing status
+    Map<String, Object> getRoomListingStatus(Long roomId, User owner) throws AccessDeniedException;
 }

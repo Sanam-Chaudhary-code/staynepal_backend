@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -91,8 +92,12 @@ public class Payment {
     @Column(name = "refund_reason", length = 500)
     private String refundReason;
 
-    @Column(name = "metadata", columnDefinition = "TEXT")
-    private String metadata; // JSON string for additional data
+    @ElementCollection
+    @CollectionTable(name = "payment_metadata",
+            joinColumns = @JoinColumn(name = "payment_id"))
+    @MapKeyColumn(name = "metadata_key")
+    @Column(name = "metadata_value")
+    private Map<String, String> metadata;
 
     @Column(name = "payment_date")
     private LocalDateTime paymentDate;
@@ -140,6 +145,7 @@ public class Payment {
 
     public enum PaymentType {
         BOOKING,
+        ROOM_PUBLISH,
         LISTING_FEE,
         LOCATION_UNLOCK,
         SECURITY_DEPOSIT,
@@ -193,49 +199,6 @@ public class Payment {
         this.lastRetryAt = LocalDateTime.now();
     }
 
-    public void addMetadata(String key, String value) {
-        if (metadata == null || metadata.trim().isEmpty()) {
-            metadata = "{}";
-        }
-
-        try {
-            // Simple JSON manipulation (in production, use Jackson/Gson)
-            if (metadata.equals("{}")) {
-                metadata = String.format("{\"%s\":\"%s\"}", key, value);
-            } else {
-                metadata = metadata.substring(0, metadata.length() - 1) +
-                        String.format(",\"%s\":\"%s\"}", key, value);
-            }
-        } catch (Exception e) {
-            // Fallback - append as text
-            metadata = String.format("%s | %s=%s", metadata, key, value);
-        }
-    }
-
-    public String getMetadataValue(String key) {
-        if (metadata == null || metadata.trim().isEmpty()) {
-            return null;
-        }
-
-        try {
-            // Simple JSON parsing (in production, use Jackson/Gson)
-            String searchPattern = String.format("\"%s\":\"", key);
-            int startIndex = metadata.indexOf(searchPattern);
-            if (startIndex == -1) {
-                return null;
-            }
-
-            startIndex += searchPattern.length();
-            int endIndex = metadata.indexOf("\"", startIndex);
-            if (endIndex == -1) {
-                return null;
-            }
-
-            return metadata.substring(startIndex, endIndex);
-        } catch (Exception e) {
-            return null;
-        }
-    }
 
     // Static factory methods for common payment types
     public static Payment createBookingPayment(User user, Booking booking, BigDecimal amount) {
@@ -247,22 +210,6 @@ public class Payment {
                 .type(PaymentType.BOOKING)
                 .orderId("BOOKING-" + booking.getId() + "-" + System.currentTimeMillis())
                 .orderName("Booking: " + booking.getRoomId().getTitle())
-                .status(PaymentStatus.PENDING) // FIX: Added status
-                .createdAt(LocalDateTime.now()) // FIX: Added createdAt
-                .expiryDate(LocalDateTime.now().plusMinutes(15)) // FIX: Added expiry
-                .build();
-    }
-
-    public static Payment createListingFeePayment(User owner, Room room, BigDecimal amount, String listingType) {
-        return Payment.builder()
-                .user(owner)
-                .room(room)
-                .amount(amount)
-                .type(PaymentType.LISTING_FEE)
-                .orderId("LISTING-" + room.getId() + "-" + System.currentTimeMillis())
-                .orderName(listingType + " Listing Fee: " + room.getTitle())
-                .metadata(String.format("{\"listingType\":\"%s\",\"slots\":%d}",
-                        listingType, listingType.equals("Premium") ? 5 : 1))
                 .status(PaymentStatus.PENDING) // FIX: Added status
                 .createdAt(LocalDateTime.now()) // FIX: Added createdAt
                 .expiryDate(LocalDateTime.now().plusMinutes(15)) // FIX: Added expiry

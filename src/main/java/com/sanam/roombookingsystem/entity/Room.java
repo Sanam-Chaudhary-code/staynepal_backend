@@ -23,7 +23,8 @@ import java.util.List;
         @Index(name = "idx_duplicate_hash", columnList = "duplicateListingHash", unique = true),
         @Index(name = "idx_room_available_dates", columnList = "availableFrom,availableTo,isAvailable"),
         @Index(name = "idx_room_type_price", columnList = "roomType,pricePerMonth"),
-        @Index(name = "idx_room_rating", columnList = "roomRating,ownerRating")
+        @Index(name = "idx_room_rating", columnList = "roomRating,ownerRating"),
+        @Index(name = "idx_payment_required", columnList = "paymentRequired") // NEW INDEX
 })
 @EntityListeners(AuditingEntityListener.class)
 @Getter
@@ -59,6 +60,7 @@ public class Room {
     private ListingType listingType = ListingType.NORMAL;
 
     @Column(name = "is_premium", nullable = false)
+    @Builder.Default
     private Boolean isPremium = false;
 
     @Column(nullable = false, precision = 10, scale = 2)
@@ -68,6 +70,7 @@ public class Room {
     private BigDecimal pricePerNight;
 
     @Column(nullable = false)
+    @Builder.Default
     private Integer maxGuests = 1;
 
     @Column(name = "rejection_reason", nullable = true, length = 500)
@@ -77,18 +80,22 @@ public class Room {
     private LocalDate availableFrom;
 
     @Column
-    private int viewCount;
+    @Builder.Default
+    private int viewCount = 0;
 
     @Column
-    private int inquiryCount;
+    @Builder.Default
+    private int inquiryCount = 0;
 
     @Column
     private LocalDate availableTo;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean isAvailable = true;
 
     @Column(name = "is_deleted", nullable = false)
+    @Builder.Default
     private Boolean deleted = false;
 
     @Column
@@ -125,17 +132,20 @@ public class Room {
     @ElementCollection
     @CollectionTable(name = "room_nearby_places", joinColumns = @JoinColumn(name = "room_id"))
     @Column(name = "place")
+    @Builder.Default
     private List<String> nearbyPlaces = new ArrayList<>();
 
     // ====== 4. AMENITIES (Flexible) ======
     @ElementCollection
     @CollectionTable(name = "room_amenities", joinColumns = @JoinColumn(name = "room_id"))
     @Column(name = "amenity")
+    @Builder.Default
     private List<String> amenities = new ArrayList<>();
 
     // ====== 5. IMAGES ======
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("imageOrder asc")
+    @Builder.Default
     private List<ImageUpload> images = new ArrayList<>();
 
     // ====== 6. VERIFICATION DOCUMENTS (Cloudinary URLs) ======
@@ -155,14 +165,18 @@ public class Room {
     private String recentElectricityBill;
 
     @Column(nullable = false)
+    @Builder.Default
     private Boolean ownerVerified = false;
 
     @Column(nullable = false)
+    @Builder.Default
     private Boolean adminVerified = false;
 
+    // ====== UPDATED: LISTING STATUS FOR PAYMENT FLOW ======
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private ListingStatus listingStatus = ListingStatus.PENDING;
+    @Builder.Default
+    private ListingStatus listingStatus = ListingStatus.DRAFT; // CHANGED: Default to DRAFT instead of PENDING
 
     @Column(columnDefinition = "TEXT")
     private String verificationNotes;
@@ -170,24 +184,40 @@ public class Room {
     @Column
     private LocalDateTime lastVerifiedAt;
 
+    // ====== NEW: PAYMENT STATUS FIELDS ======
+    @Column(name = "payment_required", nullable = false)
+    @Builder.Default
+    private Boolean paymentRequired = true; // NEW: Indicates if payment is needed to publish
+
     // ====== 7. PRICE & PAYMENT ======
     @Column(precision = 10, scale = 2)
     private BigDecimal depositAmount;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean utilityIncluded = false;
 
     @Column
     private Integer minStayMonths;
 
     @Enumerated(EnumType.STRING)
+    @Builder.Default
     private PaymentFrequency paymentFrequency = PaymentFrequency.MONTHLY;
 
     // ====== 8. RULES ======
+    @Builder.Default
     private boolean allowCouples = true;
+
+    @Builder.Default
     private boolean allowPets = false;
+
+    @Builder.Default
     private boolean allowStudents = true;
+
+    @Builder.Default
     private boolean allowSmoking = false;
+
+    @Builder.Default
     private boolean allowDrinking = false;
 
     @Column
@@ -205,12 +235,15 @@ public class Room {
 
     // ====== 10. FRAUD & MODERATION ======
     @Column(nullable = false)
+    @Builder.Default
     private int flagCount = 0;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean isReported = false;
 
     @Column(nullable = false)
+    @Builder.Default
     private boolean isLocked = false;
 
     @Column(columnDefinition = "TEXT")
@@ -221,12 +254,15 @@ public class Room {
 
     // ====== 11. RATINGS ======
     @Column(precision = 3, scale = 2)
+    @Builder.Default
     private BigDecimal roomRating = BigDecimal.valueOf(0.0);
 
     @Column(precision = 3, scale = 2)
+    @Builder.Default
     private BigDecimal ownerRating = BigDecimal.valueOf(0.0);
 
     @Column
+    @Builder.Default
     private long totalReviews = 0;
 
     public enum ListingType {
@@ -239,9 +275,17 @@ public class Room {
         ONE_BHK, TWO_BHK, THREE_BHK, APARTMENT, HOUSE, PENTHOUSE
     }
 
-    // ListingStatus.java
+    // ====== UPDATED: ListingStatus enum ======
     public enum ListingStatus {
-        PENDING, APPROVED, REJECTED, FLAGGED, HIDDEN, EXPIRED, BLOCKED
+        DRAFT,
+        PENDING_PAYMENT,
+        APPROVED,
+        REJECTED,
+        FLAGGED,
+        HIDDEN,
+        EXPIRED,
+        BLOCKED,
+        DELETED
     }
 
     // PaymentFrequency.java
@@ -258,13 +302,89 @@ public class Room {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    // ====== NEW: Payment related timestamps ======
+    @Column
+    private LocalDateTime publishedAt; // NEW: When room was successfully published (payment completed)
+
+    @Column
+    private LocalDateTime paymentInitiatedAt; // NEW: When publish payment was initiated
+
     @PrePersist
     protected void onCreate() {
-        createdAt = updatedAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+        updatedAt = LocalDateTime.now();
+
+        // Initialize paymentRequired based on listing status
+        if (paymentRequired == null) {
+            paymentRequired = true; // Default to requiring payment
+        }
+
+        // Initialize listing status if not set
+        if (listingStatus == null) {
+            listingStatus = ListingStatus.DRAFT;
+        }
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+
+        // Update paymentRequired based on listing status
+        if (ListingStatus.APPROVED.equals(listingStatus)) {
+            paymentRequired = false; // Once approved, payment is no longer required
+        }
+    }
+
+    // ====== HELPER METHODS ======
+
+    /**
+     * Check if room is in a state that allows payment initiation
+     */
+    public boolean canInitiatePublishPayment() {
+        return ListingStatus.DRAFT.equals(listingStatus) ||
+                ListingStatus.PENDING_PAYMENT.equals(listingStatus);
+    }
+
+    /**
+     * Check if room is published and visible to users
+     */
+    public boolean isPublished() {
+        return ListingStatus.APPROVED.equals(listingStatus);
+    }
+
+    /**
+     * Check if room needs payment to be published
+     */
+    public boolean needsPayment() {
+        return paymentRequired &&
+                (ListingStatus.DRAFT.equals(listingStatus) ||
+                        ListingStatus.PENDING_PAYMENT.equals(listingStatus));
+    }
+
+    /**
+     * Mark room as ready for publishing (payment initiated)
+     */
+    public void markAsPendingPayment() {
+        this.listingStatus = ListingStatus.PENDING_PAYMENT;
+        this.paymentInitiatedAt = LocalDateTime.now();
+    }
+
+    /**
+     * Mark room as published (payment completed)
+     */
+    public void markAsPublished() {
+        this.listingStatus = ListingStatus.APPROVED;
+        this.paymentRequired = false;
+        this.publishedAt = LocalDateTime.now();
+    }
+
+    /**
+     * Reset room to draft status (payment cancelled/failed)
+     */
+    public void resetToDraft() {
+        this.listingStatus = ListingStatus.DRAFT;
+        this.paymentInitiatedAt = null;
     }
 }

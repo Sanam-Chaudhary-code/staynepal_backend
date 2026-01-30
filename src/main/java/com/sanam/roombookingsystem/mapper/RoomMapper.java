@@ -70,8 +70,6 @@ public class RoomMapper {
                 .listingStatus(room.getListingStatus().name())
                 .ownerVerified(room.getOwnerVerified())
                 .adminVerified(room.getAdminVerified())
-                .roomRating(room.getRoomRating())
-                .totalReviews(room.getTotalReviews())
 
                 // Images
                 .imageUrls(room.getImages() == null ? List.of() :

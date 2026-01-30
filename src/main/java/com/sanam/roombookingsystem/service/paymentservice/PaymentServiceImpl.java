@@ -24,6 +24,8 @@ import java.nio.file.AccessDeniedException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,7 +37,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     // Constants
     private static final String BOOKING_PREFIX = "BOOKING-";
-    private static final String LISTING_FEE_PREFIX = "LISTING-";
+    private static final String ROOM_PUBLISH_PREFIX = "PUBLISH-";
     private static final String LOCATION_UNLOCK_PREFIX = "LOC-UNLOCK-";
     private static final BigDecimal PREMIUM_FEE = new BigDecimal("1000.00");
     private static final BigDecimal NORMAL_FEE = new BigDecimal("300.00");
@@ -141,38 +143,39 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public PaymentResponse initiateListingFeePayment(Long roomId, BigDecimal fee, String returnUrl, User owner)
+    public PaymentResponse initiateRoomPublishPayment(Long roomId, BigDecimal fee, String returnUrl, String listingType, User owner)
             throws AccessDeniedException, InterruptedException {
-        log.info("Initiating listing fee payment. RoomId: {}, Fee: {}, OwnerId: {}",
-                roomId, fee, owner.getId());
+        log.info("Initiating room publish payment. RoomId: {}, Fee: {}, ListingType: {}, OwnerId: {}",
+                roomId, fee, listingType, owner.getId());
 
         try {
             validateUser(owner);
             validateReturnUrl(returnUrl);
-            validateListingFee(fee);
+            validatePublishFee(fee, listingType);
 
             if (!User.Role.OWNER.equals(owner.getRole())) {
-                throw new AccessDeniedException("Only owners can pay listing fees");
+                throw new AccessDeniedException("Only owners can publish rooms");
             }
 
             Room room = roomRepository.findById(roomId)
                     .orElseThrow(() -> ResourceNotFoundException.roomNotFound(roomId));
 
             validateRoomOwnership(room, owner);
+            validateRoomForPublishing(room);
 
-            // Check for existing pending listing fee payment
-            checkDuplicateListingPayment(room, owner);
+            // Check for existing pending publish payment
+            checkDuplicatePublishPayment(room, owner);
 
             // Generate unique order ID and details
-            String orderId = generateUniqueOrderId(LISTING_FEE_PREFIX, roomId);
-            String listingType = fee.compareTo(PREMIUM_FEE) == 0 ? "Premium" : "Normal";
-            String orderName = String.format("%s Listing Fee - %s", listingType, room.getTitle());
+            String orderId = generateUniqueOrderId(ROOM_PUBLISH_PREFIX, roomId);
+            String actualListingType = listingType != null ? listingType : (fee.compareTo(PREMIUM_FEE) == 0 ? "PREMIUM" : "NORMAL");
+            String orderName = String.format("%s Listing - %s", actualListingType, room.getTitle());
 
             // Build payment request
             PaymentRequest request = PaymentRequest.builder()
                     .roomId(roomId)
                     .amount(fee)
-                    .listingType(listingType)
+                    .listingType(actualListingType)
                     .returnUrl(returnUrl)
                     .websiteUrl(frontendUrl)
                     .purchaseOrderId(orderId)
@@ -187,13 +190,18 @@ public class PaymentServiceImpl implements PaymentService {
                     khaltiService.initiatePayment(request)
             );
 
+            // Update room status to PENDING_PAYMENT
+            room.setListingStatus(Room.ListingStatus.PENDING_PAYMENT);
+            room.setUpdatedAt(LocalDateTime.now());
+            roomRepository.save(room);
+
             // Create payment entity
             LocalDateTime now = LocalDateTime.now();
             Payment payment = Payment.builder()
                     .user(owner)
                     .room(room)
                     .amount(fee)
-                    .type(Payment.PaymentType.LISTING_FEE)
+                    .type(Payment.PaymentType.ROOM_PUBLISH) // Using ROOM_PUBLISH type
                     .orderId(orderId)
                     .orderName(orderName)
                     .gatewayTransactionId(khaltiResponse.getPidx())
@@ -206,24 +214,25 @@ public class PaymentServiceImpl implements PaymentService {
                     .createdAt(now)
                     .updatedAt(now)
                     .expiryDate(now.plusMinutes(PAYMENT_EXPIRY_MINUTES))
+                    .metadata(Map.of("listingType", actualListingType, "roomId", roomId.toString()))
                     .build();
 
             paymentRepository.save(payment);
 
-            log.info("Listing fee payment initiated successfully. PaymentId: {}, ListingType: {}, Fee: {}",
-                    payment.getId(), listingType, fee);
+            log.info("Room publish payment initiated successfully. PaymentId: {}, ListingType: {}, Fee: {}",
+                    payment.getId(), actualListingType, fee);
 
             return buildPaymentResponse(payment);
 
         } catch (AccessDeniedException e) {
-            log.warn("Access denied for listing fee payment. RoomId: {}, OwnerId: {}",
+            log.warn("Access denied for room publish payment. RoomId: {}, OwnerId: {}",
                     roomId, owner.getId());
-            throw new BusinessException(e.getMessage(), HttpStatus.FORBIDDEN, "LISTING_FEE_ACCESS_DENIED");
+            throw new BusinessException(e.getMessage(), HttpStatus.FORBIDDEN, "ROOM_PUBLISH_ACCESS_DENIED");
         } catch (Exception e) {
-            log.error("Failed to initiate listing fee payment. RoomId: {}, OwnerId: {}, Error: {}",
+            log.error("Failed to initiate room publish payment. RoomId: {}, OwnerId: {}, Error: {}",
                     roomId, owner.getId(), e.getMessage(), e);
-            throw new PaymentException("Failed to initiate listing fee payment: " + e.getMessage(),
-                    HttpStatus.INTERNAL_SERVER_ERROR, "LISTING_FEE_INIT_FAILED");
+            throw new PaymentException("Failed to initiate room publish payment: " + e.getMessage(),
+                    HttpStatus.INTERNAL_SERVER_ERROR, "ROOM_PUBLISH_INIT_FAILED");
         }
     }
 
@@ -422,6 +431,15 @@ public class PaymentServiceImpl implements PaymentService {
 
         payment.setStatus(Payment.PaymentStatus.CANCELLED);
         payment.setUpdatedAt(LocalDateTime.now());
+
+        // If room publish payment cancelled, revert room status to DRAFT
+        if (payment.getRoom() != null && Payment.PaymentType.ROOM_PUBLISH.equals(payment.getType())) {
+            Room room = payment.getRoom();
+            room.setListingStatus(Room.ListingStatus.DRAFT);
+            room.setUpdatedAt(LocalDateTime.now());
+            roomRepository.save(room);
+        }
+
         paymentRepository.save(payment);
 
         log.info("Payment cancelled. PaymentId: {}, UserId: {}", paymentId, user.getId());
@@ -456,6 +474,35 @@ public class PaymentServiceImpl implements PaymentService {
         return refundAmount.setScale(2, RoundingMode.HALF_UP);
     }
 
+    @Override
+    public Map<String, Object> getRoomListingStatus(Long roomId, User owner) throws AccessDeniedException {
+        log.info("Getting listing status for roomId: {}, OwnerId: {}", roomId, owner.getId());
+
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> ResourceNotFoundException.roomNotFound(roomId));
+
+        validateRoomOwnership(room, owner);
+
+        Map<String, Object> status = new HashMap<>();
+        status.put("roomId", room.getId());
+        status.put("roomTitle", room.getTitle());
+        status.put("listingStatus", room.getListingStatus());
+        status.put("paymentRequired", room.getPaymentRequired());
+        status.put("isPremium", room.getIsPremium());
+        status.put("createdAt", room.getCreatedAt());
+        status.put("updatedAt", room.getUpdatedAt());
+
+        // Check for pending payments
+        paymentRepository.findByRoomAndUserAndStatus(room, owner, Payment.PaymentStatus.PENDING)
+                .ifPresent(pendingPayment -> {
+                    status.put("pendingPaymentId", pendingPayment.getId());
+                    status.put("pendingPaymentAmount", pendingPayment.getAmount());
+                    status.put("pendingPaymentCreated", pendingPayment.getCreatedAt());
+                });
+
+        return status;
+    }
+
     /* ============================
        PRIVATE HELPER METHODS
        ============================ */
@@ -481,17 +528,73 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 
-    private void validateListingFee(BigDecimal fee) {
+    private void validatePublishFee(BigDecimal fee, String listingType) {
         if (fee == null || fee.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ValidationException("Invalid listing fee amount", "FEE_INVALID");
+            throw new ValidationException("Invalid publish fee amount", "FEE_INVALID");
         }
         if (fee.compareTo(maxPaymentAmount) > 0) {
-            throw new ValidationException("Listing fee exceeds maximum allowed amount", "FEE_EXCEEDS_MAX");
+            throw new ValidationException("Publish fee exceeds maximum allowed amount", "FEE_EXCEEDS_MAX");
         }
-        if (!fee.equals(NORMAL_FEE) && !fee.equals(PREMIUM_FEE)) {
-            throw new ValidationException("Listing fee must be either NPR 300 (Normal) or NPR 1000 (Premium)",
-                    "FEE_INVALID_AMOUNT");
+
+        // If listingType is specified, validate against it
+        if (listingType != null) {
+            if ("PREMIUM".equalsIgnoreCase(listingType) && !fee.equals(PREMIUM_FEE)) {
+                throw new ValidationException("Premium listing fee must be NPR 1000", "FEE_INVALID_PREMIUM");
+            }
+            if ("NORMAL".equalsIgnoreCase(listingType) && !fee.equals(NORMAL_FEE)) {
+                throw new ValidationException("Normal listing fee must be NPR 300", "FEE_INVALID_NORMAL");
+            }
+        } else {
+            // If no listingType, fee must be either NORMAL or PREMIUM
+            if (!fee.equals(NORMAL_FEE) && !fee.equals(PREMIUM_FEE)) {
+                throw new ValidationException("Publish fee must be either NPR 300 (Normal) or NPR 1000 (Premium)",
+                        "FEE_INVALID_AMOUNT");
+            }
         }
+    }
+
+    private void validateRoomOwnership(Room room, User owner) throws AccessDeniedException {
+        if (!room.getOwner().getId().equals(owner.getId())) {
+            throw new AccessDeniedException("Unauthorized - you don't own this room");
+        }
+    }
+
+    private void validateRoomForPublishing(Room room) {
+        // Check if room is already published
+        if (Room.ListingStatus.APPROVED.equals(room.getListingStatus())) {
+            throw new BusinessException("Room is already published",
+                    HttpStatus.CONFLICT, "ROOM_ALREADY_PUBLISHED");
+        }
+
+        // Check if room is in a valid state for publishing
+        if (Room.ListingStatus.REJECTED.equals(room.getListingStatus())) {
+            throw new BusinessException("Cannot publish a rejected room",
+                    HttpStatus.BAD_REQUEST, "ROOM_REJECTED");
+        }
+
+        if (Room.ListingStatus.DELETED.equals(room.getListingStatus())) {
+            throw new BusinessException("Cannot publish a deleted room",
+                    HttpStatus.BAD_REQUEST, "ROOM_DELETED");
+        }
+
+        // Check if room has minimum required information
+        if (room.getTitle() == null || room.getTitle().trim().isEmpty()) {
+            throw new BusinessException("Room title is required for publishing",
+                    HttpStatus.BAD_REQUEST, "ROOM_TITLE_REQUIRED");
+        }
+
+        if (room.getPricePerMonth() == null || room.getPricePerMonth().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("Valid price is required for publishing",
+                    HttpStatus.BAD_REQUEST, "ROOM_PRICE_REQUIRED");
+        }
+    }
+
+    private void checkDuplicatePublishPayment(Room room, User owner) {
+        paymentRepository.findByRoomAndUserAndStatus(room, owner, Payment.PaymentStatus.PENDING)
+                .ifPresent(existing -> {
+                    throw new BusinessException("Room publish payment already initiated",
+                            HttpStatus.CONFLICT, "DUPLICATE_PUBLISH_PAYMENT");
+                });
     }
 
     private void validateBookingPayment(Booking booking, User client) {
@@ -521,29 +624,16 @@ public class PaymentServiceImpl implements PaymentService {
                 });
     }
 
-    private void validateRoomOwnership(Room room, User owner) throws AccessDeniedException {
-        if (!room.getOwner().getId().equals(owner.getId())) {
-            throw new AccessDeniedException("Unauthorized listing payment - you don't own this room");
-        }
-    }
-
-    private void checkDuplicateListingPayment(Room room, User owner) {
-        paymentRepository.findByRoomAndUserAndStatus(room, owner, Payment.PaymentStatus.PENDING)
-                .ifPresent(existing -> {
-                    throw new BusinessException("Listing fee payment already initiated",
-                            HttpStatus.CONFLICT, "DUPLICATE_LISTING_PAYMENT");
-                });
-    }
-
     private void validateRefundEligibility(Payment payment) {
         if (!Payment.PaymentStatus.COMPLETED.equals(payment.getStatus())) {
             throw new BusinessException("Only completed payments can be refunded",
                     HttpStatus.BAD_REQUEST, "PAYMENT_NOT_COMPLETED");
         }
 
-        if (Payment.PaymentType.LISTING_FEE.equals(payment.getType())) {
-            throw new BusinessException("Listing fee payments are non-refundable",
-                    HttpStatus.BAD_REQUEST, "LISTING_FEE_NON_REFUNDABLE");
+        // CHANGED: Check for ROOM_PUBLISH type instead of LISTING_FEE
+        if (Payment.PaymentType.ROOM_PUBLISH.equals(payment.getType())) {
+            throw new BusinessException("Room publish payments are non-refundable",
+                    HttpStatus.BAD_REQUEST, "ROOM_PUBLISH_NON_REFUNDABLE");
         }
 
         // Check if refund window is still open (within 7 days)
@@ -616,22 +706,15 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private String getStatusMessage(Payment.PaymentStatus status) {
-        switch (status) {
-            case PENDING:
-                return "Payment initiated. Redirect to payment URL.";
-            case COMPLETED:
-                return "Payment completed successfully.";
-            case FAILED:
-                return "Payment failed. Please try again.";
-            case CANCELLED:
-                return "Payment cancelled by user.";
-            case EXPIRED:
-                return "Payment expired. Please initiate a new payment.";
-            case REFUNDED:
-                return "Payment refunded successfully.";
-            default:
-                return "Payment status: " + status.name();
-        }
+        return switch (status) {
+            case PENDING -> "Payment initiated. Redirect to payment URL.";
+            case COMPLETED -> "Payment completed successfully.";
+            case FAILED -> "Payment failed. Please try again.";
+            case CANCELLED -> "Payment cancelled by user.";
+            case EXPIRED -> "Payment expired. Please initiate a new payment.";
+            case REFUNDED -> "Payment refunded successfully.";
+            default -> "Payment status: " + status.name();
+        };
     }
 
     private void handleSuccessfulPayment(Payment payment) {
@@ -651,14 +734,23 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
 
-        // Handle listing fee payment
-        if (payment.getRoom() != null && Payment.PaymentType.LISTING_FEE.equals(payment.getType())) {
+        // Handle room publish payment - UPDATED
+        if (payment.getRoom() != null && Payment.PaymentType.ROOM_PUBLISH.equals(payment.getType())) {
             Room room = payment.getRoom();
+
+            // Get listing type from metadata
+            String listingType = payment.getMetadata() != null ?
+                    payment.getMetadata().get("listingType") : "NORMAL";
+
             room.setListingStatus(Room.ListingStatus.APPROVED);
-            room.setIsPremium(payment.getAmount().compareTo(PREMIUM_FEE) == 0);
+            room.setIsPremium("PREMIUM".equalsIgnoreCase(listingType));
+            room.setPaymentRequired(false); // Payment completed
             room.setLastVerifiedAt(LocalDateTime.now());
             room.setUpdatedAt(LocalDateTime.now());
             roomRepository.save(room);
+
+            log.info("Room published successfully. RoomId: {}, Title: {}, ListingType: {}",
+                    room.getId(), room.getTitle(), listingType);
         }
 
         // Handle location unlock payment
@@ -679,9 +771,17 @@ public class PaymentServiceImpl implements PaymentService {
 
     private void handleFailedPayment(Payment payment, String failureReason) {
         payment.setStatus(Payment.PaymentStatus.FAILED);
-        payment.setPaymentDate(LocalDateTime.now());
         payment.setFailureReason(failureReason);
         payment.setUpdatedAt(LocalDateTime.now());
+
+        // If room publish payment failed, revert room status to DRAFT
+        if (payment.getRoom() != null && Payment.PaymentType.ROOM_PUBLISH.equals(payment.getType())) {
+            Room room = payment.getRoom();
+            room.setListingStatus(Room.ListingStatus.DRAFT);
+            room.setUpdatedAt(LocalDateTime.now());
+            roomRepository.save(room);
+        }
+
         paymentRepository.save(payment);
     }
 

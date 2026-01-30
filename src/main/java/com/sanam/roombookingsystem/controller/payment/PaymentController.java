@@ -18,6 +18,7 @@ import org.springframework.web.servlet.view.RedirectView;
 
 import java.math.BigDecimal;
 import java.nio.file.AccessDeniedException;
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -49,17 +50,19 @@ public class PaymentController {
         );
     }
 
-    @PostMapping("/listing/{roomId}")
+    // UPDATED: Room publish payment endpoint
+    @PostMapping("/publish-room/{roomId}")
     @PreAuthorize("hasRole('OWNER')")
-    public ResponseEntity<PaymentResponse> initiateListingFeePayment(
+    public ResponseEntity<PaymentResponse> initiateRoomPublishPayment(
             @PathVariable Long roomId,
             @RequestParam @DecimalMin(value = "1.00") @Digits(integer = 10, fraction = 2) BigDecimal fee,
-            @RequestParam @NotBlank String returnUrl
+            @RequestParam @NotBlank String returnUrl,
+            @RequestParam(required = false) String listingType // "NORMAL" or "PREMIUM"
     ) throws AccessDeniedException, InterruptedException {
-        log.info("Initiating listing fee payment. RoomId: {}, Fee: {}", roomId, fee);
+        log.info("Initiating room publish payment. RoomId: {}, Fee: {}, Type: {}", roomId, fee, listingType);
         User owner = authService.getCurrentAuthenticatedUser();
         return ResponseEntity.ok(
-                paymentService.initiateListingFeePayment(roomId, fee, returnUrl, owner)
+                paymentService.initiateRoomPublishPayment(roomId, fee, returnUrl, listingType, owner)
         );
     }
 
@@ -159,5 +162,21 @@ public class PaymentController {
         User admin = authService.getCurrentAuthenticatedUser();
         paymentService.refundPayment(paymentId, admin);
         return ResponseEntity.ok().build();
+    }
+
+    /* ============================
+       ROOM LISTING STATUS
+       ============================ */
+
+    @GetMapping("/room/{roomId}/listing-status")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<Map<String, Object>> getRoomListingStatus(
+            @PathVariable Long roomId
+    ) throws AccessDeniedException {
+        log.info("Getting listing status for roomId: {}", roomId);
+        User owner = authService.getCurrentAuthenticatedUser();
+        return ResponseEntity.ok(
+                paymentService.getRoomListingStatus(roomId, owner)
+        );
     }
 }

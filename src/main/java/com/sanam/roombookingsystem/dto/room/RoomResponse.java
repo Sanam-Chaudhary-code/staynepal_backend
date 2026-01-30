@@ -68,8 +68,6 @@ public class RoomResponse {
     private String listingStatus; // PENDING, APPROVED, REJECTED...
     private Boolean ownerVerified;
     private Boolean adminVerified;
-    private BigDecimal roomRating;
-    private Long totalReviews;
 
     // Images
     private List<String> imageUrls;

@@ -71,7 +71,7 @@ public class RoomServiceImpl implements RoomService {
             Room room = roomMapper.toEntity(request);
             room.setOwner(dbOwner); // CRITICAL
             room.setListingType(request.getListingType() != null ? request.getListingType() : Room.ListingType.NORMAL);
-            room.setListingStatus(Room.ListingStatus.PENDING);
+            room.setListingStatus(Room.ListingStatus.PENDING_PAYMENT);
             room.setAdminVerified(false);
             room.setRejectionReason(null);
             room.setCreatedAt(LocalDateTime.now());
@@ -166,7 +166,7 @@ public class RoomServiceImpl implements RoomService {
         }
 
         room.setUpdatedAt(LocalDateTime.now());
-        room.setListingStatus(Room.ListingStatus.PENDING);
+        room.setListingStatus(Room.ListingStatus.PENDING_PAYMENT);
 
         if (newImages != null && !newImages.isEmpty()) {
             uploadAndAttachImages(
@@ -221,7 +221,7 @@ public class RoomServiceImpl implements RoomService {
     @Override
     @Transactional(readOnly = true)
     public long countPendingByOwner(Long ownerId) {
-        return roomRepository.countByOwnerIdAndListingStatus(ownerId, Room.ListingStatus.PENDING);
+        return roomRepository.countByOwnerIdAndListingStatus(ownerId, Room.ListingStatus.PENDING_PAYMENT);
     }
 
     @Override
