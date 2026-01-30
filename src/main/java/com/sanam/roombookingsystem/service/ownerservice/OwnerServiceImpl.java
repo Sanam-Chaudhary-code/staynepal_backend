@@ -32,7 +32,7 @@ public class OwnerServiceImpl implements OwnerService {
                 .count();
 
         long pendingRooms = ownerRooms.stream()
-                .filter(r -> r.getListingStatus() == Room.ListingStatus.PENDING_PAYMENT)
+                .filter(r -> r.getListingStatus() == Room.ListingStatus.PENDING)
                 .count();
 
         long rejectedRooms = ownerRooms.stream()
@@ -67,7 +67,7 @@ public class OwnerServiceImpl implements OwnerService {
                 .sum();
 
         long pendingVerifications = ownerRooms.stream()
-                .filter(r -> !r.getAdminVerified() && r.getListingStatus() == Room.ListingStatus.PENDING_PAYMENT)
+                .filter(r -> !r.getAdminVerified() && r.getListingStatus() == Room.ListingStatus.PENDING)
                 .count();
 
         long attentionNeeded = ownerRooms.stream()
@@ -167,7 +167,7 @@ public class OwnerServiceImpl implements OwnerService {
     }
 
     private boolean needsAttention(Room room) {
-        return room.getListingStatus() == Room.ListingStatus.PENDING_PAYMENT ||
+        return room.getListingStatus() == Room.ListingStatus.PENDING ||
                 room.getListingStatus() == Room.ListingStatus.FLAGGED ||
                 room.getFlagCount() > 0 ||
                 room.isReported() ||

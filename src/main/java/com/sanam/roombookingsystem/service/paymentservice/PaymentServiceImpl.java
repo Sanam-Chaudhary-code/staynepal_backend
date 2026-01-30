@@ -191,7 +191,7 @@ public class PaymentServiceImpl implements PaymentService {
             );
 
             // Update room status to PENDING_PAYMENT
-            room.setListingStatus(Room.ListingStatus.PENDING_PAYMENT);
+            room.setListingStatus(Room.ListingStatus.PENDING);
             room.setUpdatedAt(LocalDateTime.now());
             roomRepository.save(room);
 

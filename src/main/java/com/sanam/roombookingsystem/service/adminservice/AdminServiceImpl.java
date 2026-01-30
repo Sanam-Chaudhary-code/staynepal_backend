@@ -130,7 +130,7 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public List<AdminRoomResponse> getPendingRooms() {
-        return roomRepository.findAllByListingStatus(Room.ListingStatus.PENDING_PAYMENT).stream().map(adminRoomMapper::toAdminResponse).toList();
+        return roomRepository.findAllByListingStatus(Room.ListingStatus.PENDING).stream().map(adminRoomMapper::toAdminResponse).toList();
     }
 
     @Override
@@ -334,7 +334,7 @@ public class AdminServiceImpl implements AdminService {
 
             long totalRooms = roomRepository.count();
             long approvedRooms = roomRepository.countByListingStatus(Room.ListingStatus.APPROVED);
-            long pendingRooms = roomRepository.countByListingStatus(Room.ListingStatus.PENDING_PAYMENT);
+            long pendingRooms = roomRepository.countByListingStatus(Room.ListingStatus.PENDING);
             long reportedRooms = roomRepository.countByIsReportedTrue();
 
             BigDecimal normalListingRevenue = paymentRepository.getNormalListingRevenue();

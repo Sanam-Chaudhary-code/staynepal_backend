@@ -278,7 +278,7 @@ public class Room {
     // ====== UPDATED: ListingStatus enum ======
     public enum ListingStatus {
         DRAFT,
-        PENDING_PAYMENT,
+        PENDING,
         APPROVED,
         REJECTED,
         FLAGGED,
@@ -344,7 +344,7 @@ public class Room {
      */
     public boolean canInitiatePublishPayment() {
         return ListingStatus.DRAFT.equals(listingStatus) ||
-                ListingStatus.PENDING_PAYMENT.equals(listingStatus);
+                ListingStatus.PENDING.equals(listingStatus);
     }
 
     /**
@@ -360,14 +360,14 @@ public class Room {
     public boolean needsPayment() {
         return paymentRequired &&
                 (ListingStatus.DRAFT.equals(listingStatus) ||
-                        ListingStatus.PENDING_PAYMENT.equals(listingStatus));
+                        ListingStatus.PENDING.equals(listingStatus));
     }
 
     /**
      * Mark room as ready for publishing (payment initiated)
      */
     public void markAsPendingPayment() {
-        this.listingStatus = ListingStatus.PENDING_PAYMENT;
+        this.listingStatus = ListingStatus.PENDING;
         this.paymentInitiatedAt = LocalDateTime.now();
     }
 
