@@ -4,6 +4,7 @@ import com.sanam.roombookingsystem.dto.payment.PaymentResponse;
 import com.sanam.roombookingsystem.entity.User;
 import com.sanam.roombookingsystem.service.authservice.AuthService;
 import com.sanam.roombookingsystem.service.paymentservice.PaymentService;
+import jakarta.validation.ValidationException;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -50,21 +51,92 @@ public class PaymentController {
         );
     }
 
-    // UPDATED: Room publish payment endpoint
     @PostMapping("/publish-room/{roomId}")
     @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<PaymentResponse> initiateRoomPublishPayment(
             @PathVariable Long roomId,
-            @RequestParam @DecimalMin(value = "1.00") @Digits(integer = 10, fraction = 2) BigDecimal fee,
-            @RequestParam @NotBlank String returnUrl,
-            @RequestParam(required = false) String listingType // "NORMAL" or "PREMIUM"
+            @RequestParam(name = "fee", required = false)
+            BigDecimal fee,
+            @RequestParam(name = "returnUrl")
+            @NotBlank
+            String returnUrl,
+            @RequestParam(name = "listingType", required = false)
+            String listingType
     ) throws AccessDeniedException, InterruptedException {
-        log.info("Initiating room publish payment. RoomId: {}, Fee: {}, Type: {}", roomId, fee, listingType);
+
+        log.info(
+                "Initiating room publish payment. RoomId: {}, Fee: {}, ListingType: {}",
+                roomId, fee, listingType
+        );
+
         User owner = authService.getCurrentAuthenticatedUser();
+
+        if (fee == null && listingType == null) {
+            throw new ValidationException(
+                    "Either listingType or fee must be provided"
+            );
+        }
+
+        if (fee == null) {
+            listingType = listingType.toUpperCase();
+
+            switch (listingType) {
+                case "PREMIUM" -> {
+                    fee = new BigDecimal("1000.00");
+                    log.info("Calculated PREMIUM fee: {}", fee);
+                }
+                case "NORMAL" -> {
+                    fee = new BigDecimal("300.00");
+                    log.info("Calculated NORMAL fee: {}", fee);
+                }
+                default -> throw new ValidationException(
+                        "Invalid listingType. Allowed values: NORMAL, PREMIUM"
+                );
+            }
+        } else if (listingType == null) {
+            if (fee.compareTo(new BigDecimal("1000.00")) == 0) {
+                listingType = "PREMIUM";
+            } else if (fee.compareTo(new BigDecimal("300.00")) == 0) {
+                listingType = "NORMAL";
+            } else {
+                throw new ValidationException(
+                        "Invalid fee. Allowed values: 300 (NORMAL), 1000 (PREMIUM)"
+                );
+            }
+        } else {
+            listingType = listingType.toUpperCase();
+
+            if ("PREMIUM".equals(listingType)
+                    && fee.compareTo(new BigDecimal("1000.00")) != 0) {
+                throw new ValidationException(
+                        "PREMIUM listing must have fee 1000"
+                );
+            }
+
+            if ("NORMAL".equals(listingType)
+                    && fee.compareTo(new BigDecimal("300.00")) != 0) {
+                throw new ValidationException(
+                        "NORMAL listing must have fee 300"
+                );
+            }
+        }
+
+        log.info(
+                "Final payment values → RoomId: {}, Fee: {}, ListingType: {}",
+                roomId, fee, listingType
+        );
+
         return ResponseEntity.ok(
-                paymentService.initiateRoomPublishPayment(roomId, fee, returnUrl, listingType, owner)
+                paymentService.initiateRoomPublishPayment(
+                        roomId,
+                        fee,
+                        returnUrl,
+                        listingType,
+                        owner
+                )
         );
     }
+
 
     @PostMapping("/location-unlock/{roomId}")
     @PreAuthorize("hasAnyRole('USER','OWNER')")

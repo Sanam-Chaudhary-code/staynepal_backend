@@ -143,6 +143,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
     public PaymentResponse initiateRoomPublishPayment(Long roomId, BigDecimal fee, String returnUrl, String listingType, User owner)
             throws AccessDeniedException, InterruptedException {
         log.info("Initiating room publish payment. RoomId: {}, Fee: {}, ListingType: {}, OwnerId: {}",
@@ -151,6 +152,16 @@ public class PaymentServiceImpl implements PaymentService {
         try {
             validateUser(owner);
             validateReturnUrl(returnUrl);
+
+            if (listingType == null) {
+                throw new ValidationException("Listing type is required");
+            }
+
+            listingType = listingType.toUpperCase();
+            if (!"NORMAL".equals(listingType) && !"PREMIUM".equals(listingType)) {
+                throw new ValidationException("Invalid listing type. Must be 'NORMAL' or 'PREMIUM'");
+            }
+            
             validatePublishFee(fee, listingType);
 
             if (!User.Role.OWNER.equals(owner.getRole())) {
@@ -163,19 +174,15 @@ public class PaymentServiceImpl implements PaymentService {
             validateRoomOwnership(room, owner);
             validateRoomForPublishing(room);
 
-            // Check for existing pending publish payment
             checkDuplicatePublishPayment(room, owner);
 
-            // Generate unique order ID and details
             String orderId = generateUniqueOrderId(ROOM_PUBLISH_PREFIX, roomId);
-            String actualListingType = listingType != null ? listingType : (fee.compareTo(PREMIUM_FEE) == 0 ? "PREMIUM" : "NORMAL");
-            String orderName = String.format("%s Listing - %s", actualListingType, room.getTitle());
+            String orderName = String.format("%s Listing - %s", listingType, room.getTitle());
 
-            // Build payment request
             PaymentRequest request = PaymentRequest.builder()
                     .roomId(roomId)
                     .amount(fee)
-                    .listingType(actualListingType)
+                    .listingType(listingType)
                     .returnUrl(returnUrl)
                     .websiteUrl(frontendUrl)
                     .purchaseOrderId(orderId)
@@ -185,7 +192,6 @@ public class PaymentServiceImpl implements PaymentService {
                     .customerPhone(owner.getPhone())
                     .build();
 
-            // Initiate payment with Khalti
             PaymentResponse khaltiResponse = retryPaymentInitiation(() ->
                     khaltiService.initiatePayment(request)
             );
@@ -201,7 +207,7 @@ public class PaymentServiceImpl implements PaymentService {
                     .user(owner)
                     .room(room)
                     .amount(fee)
-                    .type(Payment.PaymentType.ROOM_PUBLISH) // Using ROOM_PUBLISH type
+                    .type(Payment.PaymentType.ROOM_PUBLISH)
                     .orderId(orderId)
                     .orderName(orderName)
                     .gatewayTransactionId(khaltiResponse.getPidx())
@@ -214,13 +220,13 @@ public class PaymentServiceImpl implements PaymentService {
                     .createdAt(now)
                     .updatedAt(now)
                     .expiryDate(now.plusMinutes(PAYMENT_EXPIRY_MINUTES))
-                    .metadata(Map.of("listingType", actualListingType, "roomId", roomId.toString()))
+                    .metadata(Map.of("listingType", listingType, "roomId", roomId.toString()))
                     .build();
 
             paymentRepository.save(payment);
 
             log.info("Room publish payment initiated successfully. PaymentId: {}, ListingType: {}, Fee: {}",
-                    payment.getId(), actualListingType, fee);
+                    payment.getId(), listingType, fee);
 
             return buildPaymentResponse(payment);
 
@@ -529,27 +535,28 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private void validatePublishFee(BigDecimal fee, String listingType) {
-        if (fee == null || fee.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ValidationException("Invalid publish fee amount", "FEE_INVALID");
-        }
-        if (fee.compareTo(maxPaymentAmount) > 0) {
-            throw new ValidationException("Publish fee exceeds maximum allowed amount", "FEE_EXCEEDS_MAX");
+        if (listingType == null) {
+            throw new ValidationException("Listing type is required for fee validation");
         }
 
-        // If listingType is specified, validate against it
-        if (listingType != null) {
-            if ("PREMIUM".equalsIgnoreCase(listingType) && !fee.equals(PREMIUM_FEE)) {
-                throw new ValidationException("Premium listing fee must be NPR 1000", "FEE_INVALID_PREMIUM");
-            }
-            if ("NORMAL".equalsIgnoreCase(listingType) && !fee.equals(NORMAL_FEE)) {
-                throw new ValidationException("Normal listing fee must be NPR 300", "FEE_INVALID_NORMAL");
-            }
+        BigDecimal expectedFee;
+        String expectedType;
+
+        if ("PREMIUM".equalsIgnoreCase(listingType)) {
+            expectedFee = new BigDecimal("1000.00");
+            expectedType = "Premium listing";
+        } else if ("NORMAL".equalsIgnoreCase(listingType)) {
+            expectedFee = new BigDecimal("300.00");
+            expectedType = "Normal listing";
         } else {
-            // If no listingType, fee must be either NORMAL or PREMIUM
-            if (!fee.equals(NORMAL_FEE) && !fee.equals(PREMIUM_FEE)) {
-                throw new ValidationException("Publish fee must be either NPR 300 (Normal) or NPR 1000 (Premium)",
-                        "FEE_INVALID_AMOUNT");
-            }
+            throw new ValidationException("Invalid listing type: " + listingType);
+        }
+
+        if (fee.compareTo(expectedFee) != 0) {
+            throw new ValidationException(String.format(
+                    "%s fee must be NPR %s. Provided: NPR %s",
+                    expectedType, expectedFee.toPlainString(), fee.toPlainString()
+            ));
         }
     }
 
