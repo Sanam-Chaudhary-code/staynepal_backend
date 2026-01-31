@@ -148,22 +148,6 @@ public class Room {
     @Builder.Default
     private List<ImageUpload> images = new ArrayList<>();
 
-    // ====== 6. VERIFICATION DOCUMENTS (Cloudinary URLs) ======
-    @Column(length = 500)
-    private String citizenshipFrontImage;
-
-    @Column(length = 500)
-    private String citizenshipBackImage;
-
-    @Column(length = 500)
-    private String selfieWithCitizenship;
-
-    @Column(length = 500)
-    private String houseRegistrationDocument;
-
-    @Column(length = 500)
-    private String recentElectricityBill;
-
     @Column(nullable = false)
     @Builder.Default
     private Boolean ownerVerified = false;
