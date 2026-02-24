@@ -1,13 +1,15 @@
 package com.sanam.roombookingsystem.service.userservice;
 
 import com.sanam.roombookingsystem.dto.user.UpdateProfileRequest;
+import com.sanam.roombookingsystem.entity.Room;
 import com.sanam.roombookingsystem.entity.User;
+import com.sanam.roombookingsystem.repository.RoomRepository;
 import com.sanam.roombookingsystem.repository.UserRepository;
 import com.sanam.roombookingsystem.service.CloudinaryService;
-import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -21,6 +23,7 @@ public class UserServiceImpl implements UserService {
     private UserRepository userRepository;
     private PasswordEncoder passwordEncoder;
     private final CloudinaryService cloudinaryService;
+    private final RoomRepository roomRepository;
 
     @Override
     public User getUserById(Long userId) {
@@ -179,5 +182,40 @@ public class UserServiceImpl implements UserService {
         if (!userId.equals(targetUserId)) {
             throw new RuntimeException("You are not authorized to access this profile");
         }
+    }
+
+    @Override
+    @Transactional
+    public void saveRoom(Long userId, Long roomId) {
+        User user = getUserById(userId);
+
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new RuntimeException("Room not found"));
+
+        if (user.getSavedRooms().contains(room)) {
+            throw new RuntimeException("Room already saved");
+        }
+
+        user.getSavedRooms().add(room);
+        userRepository.save(user);
+    }
+
+    @Override
+    @Transactional
+    public void removeSavedRoom(Long userId, Long roomId) {
+        User user = getUserById(userId);
+
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new RuntimeException("Room not found"));
+
+        user.getSavedRooms().remove(room);
+        userRepository.save(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Room> getSavedRooms(Long userId) {
+        User user = getUserById(userId);
+        return user.getSavedRooms().stream().toList();
     }
 }

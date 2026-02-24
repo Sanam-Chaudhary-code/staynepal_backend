@@ -20,7 +20,9 @@ public interface RoomService {
     List<RoomResponse> getRoomsByOwner(String owner);
 
     long countByOwnerId(Long id);
+
     long countPendingByOwner(Long id);
+
     long countApprovedByOwner(Long id);
 
     // New methods for public views

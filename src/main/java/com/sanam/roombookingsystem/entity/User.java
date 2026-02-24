@@ -167,6 +167,15 @@ public class User implements UserDetails {
         USER, OWNER, ADMIN
     }
 
+    // To save user wishlist
+    @ManyToMany
+    @JoinTable(
+            name = "user_saved_rooms",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "room_id")
+    )
+    private List<Room> savedRooms = new ArrayList<>();
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
